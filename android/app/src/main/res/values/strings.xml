@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel_name">ZeroTier VPN</string>
+    <string name="vpn_channel_desc">ZeroTier virtual Ethernet VPN connection status</string>
+    <string name="tile_slot_1">ZeroTier Tile 1</string>
+    <string name="tile_slot_2">ZeroTier Tile 2</string>
+    <string name="tile_slot_3">ZeroTier Tile 3</string>
+    <string name="tile_slot_4">ZeroTier Tile 4</string>
+    <string name="tile_slot_5">ZeroTier Tile 5</string>
+    <string name="tile_slot_6">ZeroTier Tile 6</string>
+    <string name="tile_slot_7">ZeroTier Tile 7</string>
+    <string name="tile_slot_8">ZeroTier Tile 8</string>
+    <string name="zt_tile_added">Added \"%1$s\" to Quick Settings</string>
+    <string name="zt_tile_already_added">\"%1$s\" is already in Quick Settings</string>
+    <string name="zt_tile_not_added">Cancelled; you can also add it from Quick Settings edit mode</string>
+    <string name="zt_tile_slot_activated">Activated tile slot #%1$d; add it from Quick Settings edit mode</string>
+    <string name="zt_tile_unbound_label">Unbound Network</string>
+    <string name="zt_tile_unbound_subtitle">Configure in app</string>
+    <string name="zt_tile_connected_ip">Connected · %1$s</string>
+    <string name="zt_tile_tap_to_switch">Tap to switch here</string>
+    <string name="zt_connected">Connected</string>
+    <string name="zt_connecting_ellipsis">Connecting...</string>
+    <string name="zt_disconnected">Disconnected</string>
+    <string name="zt_status_access_denied">Access Denied</string>
+    <string name="zt_status_not_found">Not Found</string>
+    <string name="zt_status_auth_required">Auth Required</string>
+    <string name="zt_status_port_error">Port Error</string>
+    <string name="zt_msg_vpn_denied">VPN permission denied; cannot start ZeroTier connection</string>
+    <string name="zt_vpn_notif_connecting">Connecting %1$s...</string>
+    <string name="zt_vpn_notif_connecting_title">Connecting %1$s</string>
+    <string name="zt_vpn_notif_connected_title">Connected · %1$s</string>
+    <string name="zt_vpn_notif_bg_service">ZeroTier One background tunnel service</string>
+    <string name="zt_vpn_err_no_permission">VPN permission not granted</string>
+    <string name="zt_vpn_err_join_failed">Failed to join network: %1$s</string>
+    <string name="zt_vpn_err_core_init">ZeroTier native core initialization failed: %1$s</string>
+    <string name="zt_vpn_err_start_failed">Start failed: %1$s</string>
+    <string name="zt_vpn_err_tun_failed">Unable to establish TUN interface; check VPN permission</string>
+    <string name="zt_vpn_err_no_internet">Device is not connected to the internet</string>
+    <string name="zt_vpn_err_cellular_blocked">Mobile data detected; enable Use Cellular Data in Settings</string>
+    <string name="zt_waiting_controller_ip">Waiting for controller IP assignment...</string>
+    <string name="zt_disconnect">Disconnect</string>
+    <string name="zt_status_requesting_config">Requesting Config</string>
+    <string name="zt_status_client_too_old">Client Too Old</string>
+    <string name="zt_status_unknown">Unknown</string>
+</resources>

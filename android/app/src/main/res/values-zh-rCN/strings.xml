@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel_name">ZeroTier VPN</string>
+    <string name="vpn_channel_desc">ZeroTier 虚拟以太网 VPN 运行状态</string>
+    <string name="tile_slot_1">ZeroTier 快捷开关 1</string>
+    <string name="tile_slot_2">ZeroTier 快捷开关 2</string>
+    <string name="tile_slot_3">ZeroTier 快捷开关 3</string>
+    <string name="tile_slot_4">ZeroTier 快捷开关 4</string>
+    <string name="tile_slot_5">ZeroTier 快捷开关 5</string>
+    <string name="tile_slot_6">ZeroTier 快捷开关 6</string>
+    <string name="tile_slot_7">ZeroTier 快捷开关 7</string>
+    <string name="tile_slot_8">ZeroTier 快捷开关 8</string>
+    <string name="zt_tile_added">已将「%1$s」添加到系统控制中心</string>
+    <string name="zt_tile_already_added">「%1$s」已在系统控制中心中</string>
+    <string name="zt_tile_not_added">已取消添加，您也可在下拉控制中心编辑页手动拖入</string>
+    <string name="zt_tile_slot_activated">已激活磁贴槽位 #%1$d，请在控制中心编辑页查看</string>
+    <string name="zt_tile_unbound_label">未绑定网络</string>
+    <string name="zt_tile_unbound_subtitle">请在应用内配置</string>
+    <string name="zt_tile_connected_ip">已连接 · %1$s</string>
+    <string name="zt_tile_tap_to_switch">点击切换至此网络</string>
+    <string name="zt_connected">已连接</string>
+    <string name="zt_connecting_ellipsis">正在连接...</string>
+    <string name="zt_disconnected">未连接</string>
+    <string name="zt_status_access_denied">待管理员授权</string>
+    <string name="zt_status_not_found">网络不存在</string>
+    <string name="zt_status_auth_required">需要身份验证</string>
+    <string name="zt_status_port_error">端口错误</string>
+    <string name="zt_msg_vpn_denied">未授予 VPN 权限，无法启动 ZeroTier 连接</string>
+    <string name="zt_vpn_notif_connecting">正在连接 %1$s...</string>
+    <string name="zt_vpn_notif_connecting_title">正在连接 %1$s</string>
+    <string name="zt_vpn_notif_connected_title">已连接 · %1$s</string>
+    <string name="zt_vpn_notif_bg_service">ZeroTier One 后台隧道服务</string>
+    <string name="zt_vpn_err_no_permission">未获得系统 VPN 授权，请先允许 VPN 连接</string>
+    <string name="zt_vpn_err_join_failed">加入网络失败: %1$s</string>
+    <string name="zt_vpn_err_core_init">ZeroTier 原生核心初始化失败: %1$s</string>
+    <string name="zt_vpn_err_start_failed">启动失败: %1$s</string>
+    <string name="zt_vpn_err_tun_failed">无法建立虚拟网卡，请确认 VPN 权限</string>
+    <string name="zt_vpn_err_no_internet">当前设备未连接到互联网</string>
+    <string name="zt_vpn_err_cellular_blocked">当前为移动数据网络，请在「设置 → 网络设置」中允许使用移动数据</string>
+    <string name="zt_waiting_controller_ip">正在等待控制器分配 IP...</string>
+    <string name="zt_disconnect">断开连接</string>
+    <string name="zt_status_requesting_config">获取配置中</string>
+    <string name="zt_status_client_too_old">客户端版本过低</string>
+    <string name="zt_status_unknown">未知状态</string>
+</resources>
