@@ -14,10 +14,12 @@ class DesktopAutostart {
   static Future<bool> isEnabled() async {
     if (Platform.isWindows) {
       try {
-        final res = await Process.run(
-          'reg',
-          ['query', _winRunKey, '/v', _winValueName],
-        );
+        final res = await Process.run('reg', [
+          'query',
+          _winRunKey,
+          '/v',
+          _winValueName,
+        ]);
         return res.exitCode == 0;
       } catch (_) {
         return false;
@@ -38,26 +40,26 @@ class DesktopAutostart {
         if (enabled) {
           final exe = Platform.resolvedExecutable;
           final cmd = '"$exe" --autostart';
-          final res = await Process.run(
-            'reg',
-            [
-              'add',
-              _winRunKey,
-              '/v',
-              _winValueName,
-              '/t',
-              'REG_SZ',
-              '/d',
-              cmd,
-              '/f',
-            ],
-          );
+          final res = await Process.run('reg', [
+            'add',
+            _winRunKey,
+            '/v',
+            _winValueName,
+            '/t',
+            'REG_SZ',
+            '/d',
+            cmd,
+            '/f',
+          ]);
           return res.exitCode == 0;
         } else {
-          final res = await Process.run(
-            'reg',
-            ['delete', _winRunKey, '/v', _winValueName, '/f'],
-          );
+          final res = await Process.run('reg', [
+            'delete',
+            _winRunKey,
+            '/v',
+            _winValueName,
+            '/f',
+          ]);
           // Exit code 1 when key does not exist is still effectively disabled.
           return res.exitCode == 0 || !(await isEnabled());
         }
@@ -67,14 +69,19 @@ class DesktopAutostart {
     }
 
     if (Platform.isMacOS) {
-      final file = File(_macPlistPath());
-      if (!enabled) {
-        if (await file.exists()) await file.delete();
-        return true;
-      }
-      final exe = Platform.resolvedExecutable;
-      await file.parent.create(recursive: true);
-      await file.writeAsString('''<?xml version="1.0" encoding="UTF-8"?>
+      if ((Platform.environment['HOME'] ?? '').isEmpty) return false;
+      try {
+        final file = File(_macPlistPath());
+        if (!enabled) {
+          if (await file.exists()) await file.delete();
+          return true;
+        }
+        final exe = Platform.resolvedExecutable
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -90,7 +97,10 @@ class DesktopAutostart {
 </dict>
 </plist>
 ''');
-      return true;
+        return true;
+      } on FileSystemException {
+        return false;
+      }
     }
 
     if (Platform.isLinux) {
@@ -126,7 +136,8 @@ X-GNOME-Autostart-enabled=true
   }
 
   static String _linuxDesktopPath() {
-    final configHome = Platform.environment['XDG_CONFIG_HOME'] ??
+    final configHome =
+        Platform.environment['XDG_CONFIG_HOME'] ??
         p.join(Platform.environment['HOME'] ?? '', '.config');
     return p.join(configHome, 'autostart', 'zerotier-one-flutter.desktop');
   }

@@ -191,6 +191,9 @@ int main(int argc, char** argv) {
     WSADATA wsa = {};
     WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
+#ifdef __APPLE__
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
     std::signal(SIGINT, signalHandler);
     std::signal(SIGTERM, signalHandler);
 
@@ -270,6 +273,9 @@ int main(int argc, char** argv) {
     }
 
     struct sockaddr_in server = {};
+#ifdef __APPLE__
+    server.sin_len = sizeof(server);
+#endif
     server.sin_family = AF_INET;
     server.sin_port = htons(ipc_port);
     inet_pton(AF_INET, "127.0.0.1", &server.sin_addr);

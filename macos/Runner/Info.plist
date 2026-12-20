@@ -13,7 +13,11 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>ZeroTier One</string>
+	<key>CFBundleDisplayName</key>
+	<string>ZeroTier One</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ZeroTier One connects directly to nearby ZeroTier peers on your local network.</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -159,7 +159,16 @@ ZtCoreHost::ZtCoreHost(std::filesystem::path workdir, SnapshotCallback on_snapsh
                  const uint8_t* data, size_t len) {
               ZT_Node* node = nullptr;
               {
+#ifdef __APPLE__
+                  // Shutdown joins this utun reader while holding mu_.
+                  std::unique_lock<std::mutex> lock(mu_, std::defer_lock);
+                  while (!lock.try_lock()) {
+                      if (!tun_.isRunning()) return;
+                      std::this_thread::yield();
+                  }
+#else
                   std::lock_guard<std::mutex> lock(mu_);
+#endif
                   node = node_;
               }
               if (!node) return;
@@ -242,6 +251,9 @@ bool ZtCoreHost::openSocketsLocked(bool disable_ipv6, std::string& out_error) {
         return false;
     }
     struct sockaddr_in addr4 = {};
+#ifdef __APPLE__
+    addr4.sin_len = sizeof(addr4);
+#endif
     addr4.sin_family = AF_INET;
     addr4.sin_addr.s_addr = htonl(INADDR_ANY);
     addr4.sin_port = 0;
@@ -251,15 +263,26 @@ bool ZtCoreHost::openSocketsLocked(bool disable_ipv6, std::string& out_error) {
         out_error = "Failed to bind IPv4 UDP socket";
         return false;
     }
+#ifdef __APPLE__
+    // Bound recvfrom so shutdown can join idle UDP readers.
+    const timeval receive_timeout = {0, 250000};
+    setsockopt(s4, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout, sizeof(receive_timeout));
+#endif
     sock_v4_ = s4;
 
     if (!disable_ipv6) {
         const int64_t s6 = static_cast<int64_t>(socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP));
         if (s6 >= 0) {
+#ifdef __APPLE__
+            setsockopt(s6, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout, sizeof(receive_timeout));
+#endif
             int v6only = 1;
             setsockopt(static_cast<decltype(socket(0, 0, 0))>(s6), IPPROTO_IPV6, IPV6_V6ONLY,
                        reinterpret_cast<const char*>(&v6only), sizeof(v6only));
             struct sockaddr_in6 addr6 = {};
+#ifdef __APPLE__
+            addr6.sin6_len = sizeof(addr6);
+#endif
             addr6.sin6_family = AF_INET6;
             addr6.sin6_addr = in6addr_any;
             addr6.sin6_port = 0;

@@ -1,4 +1,4 @@
-# ZeroTierOne-Flutter (`v0.0.4`)
+# ZeroTierOne-Flutter (`v0.0.5`)
 
 基于 **Flutter** 跨平台框架重构的 [ZeroTierOne-MD3E](https://github.com/weskongxing/ZeroTierOne-MD3E) 客户端，融合 **Material You** 视觉规范、**FlClash (`prism_ui`)** 液态玻璃设计体系，以及严格分层的 **Android 原生 JNI / VPN** 与 **PC 桌面端独立无残留子进程核心**。
 
@@ -12,6 +12,10 @@
   - 双重防残留退出：Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) + `zerotier-core` 父进程 PID 看门狗 + IPC 断连清理，正常退出或强杀客户端均零残留。
   - 「设置 → 后台」分块：开机自启动、启动时静默隐藏到托盘、关闭主窗口最小化到托盘、客户端启动后自动运行、**默认运行网络**设置（优先级：指定默认网络 → 上次连接网络 → 首个网络）。
   - 系统托盘状态图标与右键菜单。
+
+## macOS 初步适配
+
+面向独立分发的 macOS 12+ 桌面客户端，尚未在 Mac 上构建或验证。请参阅 [macOS 构建与交接说明](docs/MACOS.md)。
 
 ## 快速开始
 

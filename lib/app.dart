@@ -52,6 +52,11 @@ class _ZeroTierFlutterAppState extends ConsumerState<ZeroTierFlutterApp> {
           : () async {
               final desktop = ref.read(desktopSystemBridgeProvider);
               if (desktop == null) return AppExitResponse.exit;
+              // macOS window close is handled by WindowListener. Cmd-Q quits.
+              if (Platform.isMacOS) {
+                await desktop.requestCleanExit();
+                return AppExitResponse.exit;
+              }
               await desktop.requestWindowClose();
               return AppExitResponse.cancel;
             },
@@ -69,7 +74,7 @@ class _ZeroTierFlutterAppState extends ConsumerState<ZeroTierFlutterApp> {
   Future<void> _loadSystemDynamicSeed() async {
     final generation = ++_generation;
     try {
-      final seed = Platform.isAndroid
+      final seed = Platform.isAndroid || Platform.isMacOS
           ? await _accent.invokeMethod<int>('getAccent')
           : (await DynamicColorPlugin.getAccentColor())?.toARGB32();
       if (mounted && generation == _generation) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import '../../core/zerotier_engine.dart';
 import '../../data/models.dart';
@@ -47,15 +48,16 @@ class DesktopZeroTierEngine implements ZeroTierEngine {
 
   Map<String, dynamic> _buildNetworkPayload(String cmd, String networkIdHex) {
     final state = _store.currentState;
-    final net = _store.findNetwork(networkIdHex) ??
+    final net =
+        _store.findNetwork(networkIdHex) ??
         NetworkRecord(networkIdHex: networkIdHex.toLowerCase());
     return {
       'cmd': cmd,
       'networkIdHex': net.networkIdHex,
       'disableIpv6': state.settings.disableIpv6,
-      'routeViaZeroTier': net.routeViaZeroTier,
+      'routeViaZeroTier': !Platform.isMacOS && net.routeViaZeroTier,
       'useCustomPlanet': state.settings.useCustomPlanet,
-      'dnsMode': net.dnsMode.wireValue,
+      'dnsMode': Platform.isMacOS ? 'NO_DNS' : net.dnsMode.wireValue,
       'customDnsServers': net.customDnsServers(),
       'moons': state.moons
           .map((m) => '${m.worldIdHex}:${m.seedHex}')

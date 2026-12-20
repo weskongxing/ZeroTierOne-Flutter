@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,13 +63,17 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
     );
     if (!mounted || scannedId == null) return;
     if (!ZeroTierValidators.isValidNetworkId(scannedId)) {
-      showAppBanner(context, l10n.qrInvalidNetworkId,
-          level: BannerLevel.warning);
+      showAppBanner(
+        context,
+        l10n.qrInvalidNetworkId,
+        level: BannerLevel.warning,
+      );
       return;
     }
 
     setState(() => _networkIdController.text = scannedId);
-    final canAutoJoin = _dnsMode != DnsMode.customDns ||
+    final canAutoJoin =
+        _dnsMode != DnsMode.customDns ||
         [
           _v4PrimaryController.text,
           _v4SecondaryController.text,
@@ -85,32 +91,41 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
     final l10n = AppLocalizations.of(context);
     final idRaw = _networkIdController.text.trim();
     if (!ZeroTierValidators.isValidNetworkId(idRaw)) {
-      showAppBanner(context, l10n.msgInvalidNetworkId,
-          level: BannerLevel.error);
+      showAppBanner(
+        context,
+        l10n.msgInvalidNetworkId,
+        level: BannerLevel.error,
+      );
       return;
     }
 
     if (_dnsMode == DnsMode.customDns) {
-      final v4 = [_v4PrimaryController.text, _v4SecondaryController.text]
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      final v6 = [_v6PrimaryController.text, _v6SecondaryController.text]
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final v4 = [
+        _v4PrimaryController.text,
+        _v4SecondaryController.text,
+      ].map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final v6 = [
+        _v6PrimaryController.text,
+        _v6SecondaryController.text,
+      ].map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
       if (v4.isEmpty && v6.isEmpty) {
         showAppBanner(context, l10n.msgDnsEmpty, level: BannerLevel.error);
         return;
       }
       if (v4.any((e) => !ZeroTierValidators.isValidIpv4(e))) {
-        showAppBanner(context, l10n.msgInvalidIpv4Dns,
-            level: BannerLevel.error);
+        showAppBanner(
+          context,
+          l10n.msgInvalidIpv4Dns,
+          level: BannerLevel.error,
+        );
         return;
       }
       if (v6.any((e) => !ZeroTierValidators.isValidIpv6(e))) {
-        showAppBanner(context, l10n.msgInvalidIpv6Dns,
-            level: BannerLevel.error);
+        showAppBanner(
+          context,
+          l10n.msgInvalidIpv6Dns,
+          level: BannerLevel.error,
+        );
         return;
       }
     }
@@ -186,8 +201,9 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                     if (cleaned != raw) {
                       _networkIdController.value = TextEditingValue(
                         text: cleaned,
-                        selection:
-                            TextSelection.collapsed(offset: cleaned.length),
+                        selection: TextSelection.collapsed(
+                          offset: cleaned.length,
+                        ),
                       );
                     }
                     setState(() {});
@@ -211,32 +227,34 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                 value: _connectImmediately,
                 onChanged: (v) => setState(() => _connectImmediately = v),
               ),
-              AppSwitchRow(
-                title: l10n.defaultRouteTitle,
-                description: l10n.defaultRouteDesc,
-                value: _routeViaZeroTier,
-                onChanged: (v) => setState(() => _routeViaZeroTier = v),
-              ),
+              if (!Platform.isMacOS)
+                AppSwitchRow(
+                  title: l10n.defaultRouteTitle,
+                  description: l10n.defaultRouteDesc,
+                  value: _routeViaZeroTier,
+                  onChanged: (v) => setState(() => _routeViaZeroTier = v),
+                ),
             ],
           ),
           const SizedBox(height: 16),
-          AppGroupedSection(
-            title: l10n.sectionDns,
-            children: [
-              AppOptionRow<DnsMode>(
-                title: l10n.dnsModeTitle,
-                description: l10n.dnsModeDesc,
-                value: _dnsMode,
-                options: DnsMode.values,
-                labelBuilder: (mode) => switch (mode) {
-                  DnsMode.noDns => l10n.dnsModeNone,
-                  DnsMode.networkDns => l10n.dnsModeNetwork,
-                  DnsMode.customDns => l10n.dnsModeCustom,
-                },
-                onChanged: (mode) => setState(() => _dnsMode = mode),
-              ),
-            ],
-          ),
+          if (!Platform.isMacOS)
+            AppGroupedSection(
+              title: l10n.sectionDns,
+              children: [
+                AppOptionRow<DnsMode>(
+                  title: l10n.dnsModeTitle,
+                  description: l10n.dnsModeDesc,
+                  value: _dnsMode,
+                  options: DnsMode.values,
+                  labelBuilder: (mode) => switch (mode) {
+                    DnsMode.noDns => l10n.dnsModeNone,
+                    DnsMode.networkDns => l10n.dnsModeNetwork,
+                    DnsMode.customDns => l10n.dnsModeCustom,
+                  },
+                  onChanged: (mode) => setState(() => _dnsMode = mode),
+                ),
+              ],
+            ),
           if (_dnsMode == DnsMode.customDns) ...[
             const SizedBox(height: 12),
             AppCard(
@@ -255,9 +273,11 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                     label: l10n.dnsV4Primary,
                     hintText: '1.1.1.1',
                     onChanged: (_) => setState(() {}),
-                    errorText: _v4PrimaryController.text.trim().isNotEmpty &&
+                    errorText:
+                        _v4PrimaryController.text.trim().isNotEmpty &&
                             !ZeroTierValidators.isValidIpv4(
-                                _v4PrimaryController.text)
+                              _v4PrimaryController.text,
+                            )
                         ? l10n.msgInvalidIpv4Dns
                         : null,
                   ),
@@ -267,9 +287,11 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                     label: l10n.dnsV4SecondaryOpt,
                     hintText: '8.8.8.8',
                     onChanged: (_) => setState(() {}),
-                    errorText: _v4SecondaryController.text.trim().isNotEmpty &&
+                    errorText:
+                        _v4SecondaryController.text.trim().isNotEmpty &&
                             !ZeroTierValidators.isValidIpv4(
-                                _v4SecondaryController.text)
+                              _v4SecondaryController.text,
+                            )
                         ? l10n.msgInvalidIpv4Dns
                         : null,
                   ),
@@ -279,9 +301,11 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                     label: l10n.dnsV6PrimaryOpt,
                     hintText: '2606:4700:4700::1111',
                     onChanged: (_) => setState(() {}),
-                    errorText: _v6PrimaryController.text.trim().isNotEmpty &&
+                    errorText:
+                        _v6PrimaryController.text.trim().isNotEmpty &&
                             !ZeroTierValidators.isValidIpv6(
-                                _v6PrimaryController.text)
+                              _v6PrimaryController.text,
+                            )
                         ? l10n.msgInvalidIpv6Dns
                         : null,
                   ),
@@ -291,9 +315,11 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                     label: l10n.dnsV6SecondaryOpt,
                     hintText: '2001:4860:4860::8888',
                     onChanged: (_) => setState(() {}),
-                    errorText: _v6SecondaryController.text.trim().isNotEmpty &&
+                    errorText:
+                        _v6SecondaryController.text.trim().isNotEmpty &&
                             !ZeroTierValidators.isValidIpv6(
-                                _v6SecondaryController.text)
+                              _v6SecondaryController.text,
+                            )
                         ? l10n.msgInvalidIpv6Dns
                         : null,
                   ),

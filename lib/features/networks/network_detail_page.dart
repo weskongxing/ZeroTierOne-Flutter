@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,9 +28,8 @@ class NetworkDetailPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final record = ref.watch(
       persistedStateProvider.select(
-        (s) => s.networks
-            .where((n) => n.networkIdHex == networkIdHex)
-            .firstOrNull,
+        (s) =>
+            s.networks.where((n) => n.networkIdHex == networkIdHex).firstOrNull,
       ),
     );
 
@@ -138,40 +139,47 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
   Future<void> _saveConfig() async {
     final l10n = AppLocalizations.of(context);
     if (_dnsMode == DnsMode.customDns) {
-      final v4 = [_v4PrimaryController.text, _v4SecondaryController.text]
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      final v6 = [_v6PrimaryController.text, _v6SecondaryController.text]
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final v4 = [
+        _v4PrimaryController.text,
+        _v4SecondaryController.text,
+      ].map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final v6 = [
+        _v6PrimaryController.text,
+        _v6SecondaryController.text,
+      ].map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
       if (v4.isEmpty && v6.isEmpty) {
         showAppBanner(context, l10n.msgDnsEmpty, level: BannerLevel.error);
         return;
       }
       if (v4.any((e) => !ZeroTierValidators.isValidIpv4(e))) {
-        showAppBanner(context, l10n.msgInvalidIpv4Dns,
-            level: BannerLevel.error);
+        showAppBanner(
+          context,
+          l10n.msgInvalidIpv4Dns,
+          level: BannerLevel.error,
+        );
         return;
       }
       if (v6.any((e) => !ZeroTierValidators.isValidIpv6(e))) {
-        showAppBanner(context, l10n.msgInvalidIpv6Dns,
-            level: BannerLevel.error);
+        showAppBanner(
+          context,
+          l10n.msgInvalidIpv6Dns,
+          level: BannerLevel.error,
+        );
         return;
       }
     }
 
-    final reapplied =
-        await ref.read(zeroTierControllerProvider).updateNetworkConfig(
-              networkIdHex: widget.networkIdHex,
-              routeViaZeroTier: _routeViaZeroTier,
-              dnsMode: _dnsMode,
-              dnsV4Primary: _v4PrimaryController.text,
-              dnsV4Secondary: _v4SecondaryController.text,
-              dnsV6Primary: _v6PrimaryController.text,
-              dnsV6Secondary: _v6SecondaryController.text,
-            );
+    final reapplied = await ref
+        .read(zeroTierControllerProvider)
+        .updateNetworkConfig(
+          networkIdHex: widget.networkIdHex,
+          routeViaZeroTier: _routeViaZeroTier,
+          dnsMode: _dnsMode,
+          dnsV4Primary: _v4PrimaryController.text,
+          dnsV4Secondary: _v4SecondaryController.text,
+          dnsV6Primary: _v6PrimaryController.text,
+          dnsV6Secondary: _v6SecondaryController.text,
+        );
     if (!mounted) return;
     showAppBanner(
       context,
@@ -195,25 +203,28 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
     }
     _syncFromRecord(record);
 
-    final isThisActive = runtime.activeNetworkIdHex == record.networkIdHex &&
+    final isThisActive =
+        runtime.activeNetworkIdHex == record.networkIdHex &&
         (runtime.connectionState == VpnConnectionState.connected ||
             runtime.connectionState == VpnConnectionState.connecting);
-    final isOtherActive = runtime.activeNetworkIdHex != null &&
+    final isOtherActive =
+        runtime.activeNetworkIdHex != null &&
         runtime.activeNetworkIdHex != record.networkIdHex &&
         (runtime.connectionState == VpnConnectionState.connected ||
             runtime.connectionState == VpnConnectionState.connecting);
     final liveDetail =
         runtime.liveNetworkDetail?.networkIdHex == record.networkIdHex
-            ? runtime.liveNetworkDetail
-            : null;
-    final liveStatusText =
-        liveDetail != null ? liveStatusLabel(l10n, liveDetail.status) : null;
+        ? runtime.liveNetworkDetail
+        : null;
+    final liveStatusText = liveDetail != null
+        ? liveStatusLabel(l10n, liveDetail.status)
+        : null;
     final boundTile = persisted.tileSlots
         .where((t) => t.networkIdHex == record.networkIdHex)
         .firstOrNull;
     final isDefaultAutoRun =
         persisted.settings.desktop.defaultAutoRunNetworkIdHex ==
-            record.networkIdHex;
+        record.networkIdHex;
 
     final statusSummary = switch ((
       isThisActive,
@@ -249,12 +260,13 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
               if (!widget.showInlineHeader || record.name.isNotEmpty) ...[
                 if (widget.showInlineHeader) const SizedBox(height: 4),
                 GestureDetector(
-                  onTap: () => _copy(context, 'Network ID', record.networkIdHex),
+                  onTap: () =>
+                      _copy(context, 'Network ID', record.networkIdHex),
                   child: Text(
                     record.networkIdHex,
-                    style: AppTextStyle.headline.of(context).copyWith(
-                          color: colorScheme.primary,
-                        ),
+                    style: AppTextStyle.headline
+                        .of(context)
+                        .copyWith(color: colorScheme.primary),
                   ),
                 ),
               ],
@@ -321,12 +333,14 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
               AppActionRow(
                 title: l10n.telemetryStatus,
                 description: liveStatusText,
-                onTap: () => _copy(context, l10n.telemetryStatus, liveStatusText),
+                onTap: () =>
+                    _copy(context, l10n.telemetryStatus, liveStatusText),
               ),
               AppActionRow(
                 title: l10n.telemetryType,
                 description: liveDetail.type,
-                onTap: () => _copy(context, l10n.telemetryType, liveDetail.type),
+                onTap: () =>
+                    _copy(context, l10n.telemetryType, liveDetail.type),
               ),
               AppActionRow(
                 title: l10n.telemetryMac,
@@ -350,10 +364,10 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
                 onTap: liveDetail.assignedAddresses.isEmpty
                     ? null
                     : () => _copy(
-                          context,
-                          'IP',
-                          liveDetail.assignedAddresses.join(', '),
-                        ),
+                        context,
+                        'IP',
+                        liveDetail.assignedAddresses.join(', '),
+                      ),
               ),
               AppActionRow(
                 title: l10n.telemetryRoutes(liveDetail.managedRoutes.length),
@@ -363,10 +377,10 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
                 onTap: liveDetail.managedRoutes.isEmpty
                     ? null
                     : () => _copy(
-                          context,
-                          l10n.telemetryRoutes(liveDetail.managedRoutes.length),
-                          liveDetail.managedRoutes.join(', '),
-                        ),
+                        context,
+                        l10n.telemetryRoutes(liveDetail.managedRoutes.length),
+                        liveDetail.managedRoutes.join(', '),
+                      ),
               ),
               if (liveDetail.dnsDomain.isNotEmpty ||
                   liveDetail.dnsServers.isNotEmpty)
@@ -384,78 +398,80 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
             ],
           ),
         ],
-        const SizedBox(height: 16),
-        AppGroupedSection(
-          title: l10n.sectionNetworkConfig,
-          children: [
-            AppSwitchRow(
-              title: l10n.defaultRouteTitle,
-              description: l10n.defaultRouteDetailDesc,
-              value: _routeViaZeroTier,
-              onChanged: (v) => setState(() => _routeViaZeroTier = v),
-            ),
-            AppOptionRow<DnsMode>(
-              title: l10n.dnsResolveMode,
-              value: _dnsMode,
-              options: DnsMode.values,
-              labelBuilder: (mode) => switch (mode) {
-                DnsMode.noDns => l10n.dnsModeNone,
-                DnsMode.networkDns => l10n.dnsModeNetwork,
-                DnsMode.customDns => l10n.dnsModeCustom,
-              },
-              onChanged: (mode) => setState(() => _dnsMode = mode),
+        if (!Platform.isMacOS) ...[
+          const SizedBox(height: 16),
+          AppGroupedSection(
+            title: l10n.sectionNetworkConfig,
+            children: [
+              AppSwitchRow(
+                title: l10n.defaultRouteTitle,
+                description: l10n.defaultRouteDetailDesc,
+                value: _routeViaZeroTier,
+                onChanged: (v) => setState(() => _routeViaZeroTier = v),
+              ),
+              AppOptionRow<DnsMode>(
+                title: l10n.dnsResolveMode,
+                value: _dnsMode,
+                options: DnsMode.values,
+                labelBuilder: (mode) => switch (mode) {
+                  DnsMode.noDns => l10n.dnsModeNone,
+                  DnsMode.networkDns => l10n.dnsModeNetwork,
+                  DnsMode.customDns => l10n.dnsModeCustom,
+                },
+                onChanged: (mode) => setState(() => _dnsMode = mode),
+              ),
+            ],
+          ),
+          if (_dnsMode == DnsMode.customDns) ...[
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.customDnsTitle,
+                    style: AppTextStyle.subheadline
+                        .of(context, emphasized: true)
+                        .copyWith(color: colorScheme.primary),
+                  ),
+                  const SizedBox(height: 10),
+                  AppInputField(
+                    controller: _v4PrimaryController,
+                    label: l10n.dnsV4Primary,
+                    hintText: '1.1.1.1',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  AppInputField(
+                    controller: _v4SecondaryController,
+                    label: l10n.dnsV4SecondaryOpt,
+                    hintText: '8.8.8.8',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  AppInputField(
+                    controller: _v6PrimaryController,
+                    label: l10n.dnsV6PrimaryOpt,
+                    hintText: '2606:4700:4700::1111',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  AppInputField(
+                    controller: _v6SecondaryController,
+                    label: l10n.dnsV6SecondaryOpt,
+                    hintText: '2001:4860:4860::8888',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-        if (_dnsMode == DnsMode.customDns) ...[
           const SizedBox(height: 12),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.customDnsTitle,
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.primary),
-                ),
-                const SizedBox(height: 10),
-                AppInputField(
-                  controller: _v4PrimaryController,
-                  label: l10n.dnsV4Primary,
-                  hintText: '1.1.1.1',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 10),
-                AppInputField(
-                  controller: _v4SecondaryController,
-                  label: l10n.dnsV4SecondaryOpt,
-                  hintText: '8.8.8.8',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 10),
-                AppInputField(
-                  controller: _v6PrimaryController,
-                  label: l10n.dnsV6PrimaryOpt,
-                  hintText: '2606:4700:4700::1111',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 10),
-                AppInputField(
-                  controller: _v6SecondaryController,
-                  label: l10n.dnsV6SecondaryOpt,
-                  hintText: '2001:4860:4860::8888',
-                  onChanged: (_) => setState(() {}),
-                ),
-              ],
-            ),
+          AppPrimaryButton(
+            label: l10n.saveNetworkConfig,
+            onPressed: _saveConfig,
           ),
         ],
-        const SizedBox(height: 12),
-        AppPrimaryButton(
-          label: l10n.saveNetworkConfig,
-          onPressed: _saveConfig,
-        ),
         const SizedBox(height: 16),
         if (widget.isDesktopPlatform)
           AppGroupedSection(
@@ -485,7 +501,9 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
                   title: l10n.tileBoundSlot(boundTile.slotIndex),
                   description: l10n.tileBoundDesc,
                   onTap: () async {
-                    final msg = await controller.requestAddExistingTile(boundTile);
+                    final msg = await controller.requestAddExistingTile(
+                      boundTile,
+                    );
                     if (context.mounted && msg != null && msg.isNotEmpty) {
                       showAppBanner(context, msg);
                     }
@@ -507,8 +525,11 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
                       }
                     } catch (e) {
                       if (context.mounted) {
-                        showAppBanner(context, e.toString(),
-                            level: BannerLevel.error);
+                        showAppBanner(
+                          context,
+                          e.toString(),
+                          level: BannerLevel.error,
+                        );
                       }
                     }
                   },

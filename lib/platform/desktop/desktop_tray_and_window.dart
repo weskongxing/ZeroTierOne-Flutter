@@ -41,7 +41,7 @@ class DesktopTrayAndWindow
 
     final windowOptions = WindowOptions(
       size: const Size(1060, 720),
-      minimumSize: Platform.isWindows
+      minimumSize: Platform.isWindows || Platform.isMacOS
           ? const Size(360, 480)
           : const Size(820, 580),
       titleBarStyle: Platform.isWindows ? TitleBarStyle.hidden : null,
@@ -51,8 +51,8 @@ class DesktopTrayAndWindow
 
     final desktop = store.currentState.settings.desktop;
     final startHidden =
-        desktop.silentLaunchToTray ||
-        (launchedFromAutostart && desktop.silentLaunchToTray);
+        desktop.silentLaunchToTray &&
+        (!Platform.isMacOS || launchedFromAutostart);
 
     await windowManager.waitUntilReadyToShow(windowOptions);
     await windowManager.setPreventClose(true);

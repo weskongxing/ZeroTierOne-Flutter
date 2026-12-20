@@ -12,6 +12,9 @@
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include <wintun.h>
+#endif
+
+#if defined(_WIN32) || defined(__APPLE__)
 #include <mutex>
 
 // A controller may renew credentials without changing the OS interface.
@@ -32,6 +35,9 @@ static bool sameInterface(const TunConfig& a, const TunConfig& b) {
             });
 }
 
+#endif
+
+#ifdef _WIN32
 struct TunBackend::Impl {
     std::recursive_mutex lifecycle;
     std::mutex receive;
@@ -337,12 +343,98 @@ void TunBackend::stop() {
 #include <linux/if.h>
 #include <linux/if_tun.h>
 #else
+#include <spawn.h>
+#include <sys/wait.h>
+#include <poll.h>
+#include <crt_externs.h>
+#if __has_include(<net/if_utun.h>)
 #include <net/if_utun.h>
+#else
+#define UTUN_CONTROL_NAME "com.apple.net.utun_control"
+#define UTUN_OPT_IFNAME 2
+#endif
 #include <sys/kern_control.h>
 #include <sys/sys_domain.h>
+
+// Only fixed utilities, a kernel-provided utun index, and numeric IP data are
+// elevated. Never pass a network name, path, DNS string or user command here.
+static bool configureMacInterface(const std::string& name, const TunConfig& cfg,
+                                  std::string& error) {
+    std::ostringstream commands;
+    commands << "set -e; /sbin/ifconfig " << name << " mtu "
+             << std::clamp<uint32_t>(cfg.mtu, 1280, 10000) << " up";
+    bool ipv4 = false;
+    bool ipv6 = false;
+    for (const auto& addr : cfg.addresses) {
+        if (addr.is_ipv6 && cfg.disable_ipv6) continue;
+        char ip[INET6_ADDRSTRLEN] = {};
+        if (!inet_ntop(addr.is_ipv6 ? AF_INET6 : AF_INET, addr.bytes, ip, sizeof(ip)) ||
+            addr.prefix_len == 0 || addr.prefix_len > (addr.is_ipv6 ? 128 : 32)) {
+            error = "Invalid macOS tunnel address";
+            return false;
+        }
+        commands << "; /sbin/ifconfig " << name;
+        if (addr.is_ipv6) {
+            commands << " inet6 " << ip << " prefixlen " << unsigned(addr.prefix_len) << " alias";
+            ipv6 = true;
+        } else {
+            in_addr mask{};
+            mask.s_addr = htonl(0xffffffffu << (32 - addr.prefix_len));
+            char netmask[INET_ADDRSTRLEN] = {};
+            inet_ntop(AF_INET, &mask, netmask, sizeof(netmask));
+            commands << " inet " << ip << " " << ip << " netmask " << netmask;
+            if (ipv4) commands << " alias";
+            ipv4 = true;
+        }
+    }
+    if (!ipv4 && !ipv6) {
+        error = "No usable macOS tunnel address";
+        return false;
+    }
+
+    // utun is point-to-point. The packet bridge resolves next-hop MACs.
+    // Never replace an existing system route or redirect the default route.
+    for (const auto& route : cfg.routes) {
+        if ((route.is_ipv6 ? !ipv6 : !ipv4) || route.prefix_len == 0 ||
+            route.prefix_len > (route.is_ipv6 ? 128 : 32)) continue;
+        char ip[INET6_ADDRSTRLEN] = {};
+        if (!inet_ntop(route.is_ipv6 ? AF_INET6 : AF_INET, route.target, ip, sizeof(ip))) continue;
+        commands << "; /sbin/route -n add " << (route.is_ipv6 ? "-inet6" : "-inet")
+                 << " -net " << ip << "/" << unsigned(route.prefix_len)
+                 << " -interface " << name
+                 << " || /sbin/route -n get " << (route.is_ipv6 ? "-inet6 " : "-inet ")
+                 << ip << " | /usr/bin/grep -Eq 'interface: " << name << "$'";
+    }
+    const std::string command = commands.str();
+    const char* args[] = {"/usr/bin/osascript", "-e", "on run argv",
+                          "-e", "do shell script (item 1 of argv) with administrator privileges",
+                          "-e", "end run", command.c_str(), nullptr};
+    pid_t child = 0;
+    if (posix_spawn(&child, args[0], nullptr, nullptr, const_cast<char**>(args),
+                    *_NSGetEnviron()) != 0) {
+        error = "Could not open the macOS authorization dialog";
+        return false;
+    }
+    int status = 0;
+    pid_t done;
+    do {
+        done = waitpid(child, &status, 0);
+    } while (done < 0 && errno == EINTR);
+    if (done != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = "macOS authorization cancelled or tunnel setup failed. Disconnect and reconnect to retry.";
+        return false;
+    }
+    return true;
+}
 #endif
 
 struct TunBackend::Impl {
+#ifdef __APPLE__
+    std::recursive_mutex lifecycle;
+    std::mutex receive;
+    TunConfig applied;
+    bool declined = false;
+#endif
     int fd = -1;
     std::string if_name;
     std::thread read_thread;
@@ -352,6 +444,16 @@ TunBackend::TunBackend() : impl_(std::make_unique<Impl>()) {}
 TunBackend::~TunBackend() { stop(); }
 
 bool TunBackend::start(const TunConfig& config, PacketCallback on_outbound_packet, std::string& out_error) {
+#ifdef __APPLE__
+    std::lock_guard<std::recursive_mutex> lock(impl_->lifecycle);
+    if (sameInterface(config, impl_->applied)) {
+        if (running_.load()) return true;
+        if (impl_->declined) {
+            out_error = "macOS network setup failed. Disconnect and reconnect to retry.";
+            return false;
+        }
+    }
+#endif
     stop();
 #ifdef __linux__
     int fd = open("/dev/net/tun", O_RDWR);
@@ -377,6 +479,10 @@ bool TunBackend::start(const TunConfig& config, PacketCallback on_outbound_packe
         (void)std::system(cmd.c_str());
     }
 #else
+    if (config.addresses.empty()) {
+        out_error = "Waiting for an assigned ZeroTier address";
+        return false;
+    }
     int fd = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
     if (fd < 0) {
         out_error = "Failed to create utun control socket (requires root)";
@@ -402,25 +508,41 @@ bool TunBackend::start(const TunConfig& config, PacketCallback on_outbound_packe
     }
     char name[64] = {};
     socklen_t namelen = sizeof(name);
-    getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, name, &namelen);
-    impl_->fd = fd;
-    impl_->if_name = name;
-    for (const auto& addr : config.addresses) {
-        if (addr.is_ipv6 && config.disable_ipv6) continue;
-        std::string ip = addr.text.substr(0, addr.text.find('/'));
-        std::string cmd = addr.is_ipv6
-            ? ("ifconfig " + impl_->if_name + " inet6 " + addr.text + " up")
-            : ("ifconfig " + impl_->if_name + " inet " + ip + " " + ip + " mtu " + std::to_string(config.mtu) + " up");
-        (void)std::system(cmd.c_str());
+    if (getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, name, &namelen) != 0 ||
+        !std::memchr(name, 0, sizeof(name)) || std::strncmp(name, "utun", 4) ||
+        !name[4] || std::strspn(name + 4, "0123456789") != std::strlen(name + 4)) {
+        close(fd);
+        out_error = "Cannot determine macOS utun interface";
+        return false;
     }
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+        close(fd);
+        out_error = "Cannot set macOS tunnel socket flags";
+        return false;
+    }
+    if (!configureMacInterface(name, config, out_error)) {
+        close(fd);
+        impl_->applied = config;
+        impl_->declined = true;
+        return false;
+    }
+    impl_->applied = config;
+    impl_->if_name = name;
+    impl_->fd = fd;
 #endif
     running_.store(true);
     impl_->read_thread = std::thread([this, cb = std::move(on_outbound_packet)]() {
         uint8_t buf[65536];
         while (running_.load()) {
+#ifdef __APPLE__
+            pollfd event{impl_->fd, POLLIN, 0};
+            const int ready = poll(&event, 1, 150);
+            if (ready == 0 || (ready < 0 && errno == EINTR)) continue;
+            if (ready < 0 || !(event.revents & POLLIN)) break;
+#endif
             ssize_t n = read(impl_->fd, buf, sizeof(buf));
             if (n <= 0) {
-                if (errno == EINTR) continue;
+                if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
                 break;
             }
 #ifdef __APPLE__
@@ -434,6 +556,9 @@ bool TunBackend::start(const TunConfig& config, PacketCallback on_outbound_packe
 }
 
 void TunBackend::writeInboundPacket(const uint8_t* data, size_t len) {
+#ifdef __APPLE__
+    std::lock_guard<std::mutex> lock(impl_->receive);
+#endif
     if (!running_.load() || impl_->fd < 0 || !data || len == 0) return;
 #ifdef __APPLE__
     uint8_t frame[65540];
@@ -448,7 +573,15 @@ void TunBackend::writeInboundPacket(const uint8_t* data, size_t len) {
 }
 
 void TunBackend::stop() {
+#ifdef __APPLE__
+    std::lock_guard<std::recursive_mutex> lock(impl_->lifecycle);
+    impl_->declined = false;
     running_.store(false);
+    if (impl_->read_thread.joinable()) impl_->read_thread.join();
+    std::lock_guard<std::mutex> receiveLock(impl_->receive);
+#else
+    running_.store(false);
+#endif
     if (impl_->fd >= 0) {
         close(impl_->fd);
         impl_->fd = -1;
