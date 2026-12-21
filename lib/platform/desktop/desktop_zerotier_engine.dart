@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
+
 import '../../core/zerotier_engine.dart';
 import '../../data/models.dart';
 import '../../data/zerotier_store.dart';
@@ -55,9 +57,9 @@ class DesktopZeroTierEngine implements ZeroTierEngine {
       'cmd': cmd,
       'networkIdHex': net.networkIdHex,
       'disableIpv6': state.settings.disableIpv6,
-      'routeViaZeroTier': !Platform.isMacOS && net.routeViaZeroTier,
+      'routeViaZeroTier': net.routeViaZeroTier,
       'useCustomPlanet': state.settings.useCustomPlanet,
-      'dnsMode': Platform.isMacOS ? 'NO_DNS' : net.dnsMode.wireValue,
+      'dnsMode': net.dnsMode.wireValue,
       'customDnsServers': net.customDnsServers(),
       'moons': state.moons
           .map((m) => '${m.worldIdHex}:${m.seedHex}')
@@ -89,6 +91,23 @@ class DesktopZeroTierEngine implements ZeroTierEngine {
 
   @override
   Future<void> connectNetwork(String networkIdHex) async {
+    if (Platform.isMacOS) {
+      if (_current.connectionState == VpnConnectionState.error && _supervisor.isRunning) {
+        await _supervisor.stop();
+      }
+      const channel = MethodChannel('com.zerotier.one.flutter/tunnel');
+      try {
+        if (await channel.invokeMethod<bool>('ensureService') != true) {
+          _supervisor.onCoreError(
+            'macOS 13+ required. Allow ZeroTier One in System Settings > General > Login Items & Extensions, then reconnect.',
+          );
+          return;
+        }
+      } on PlatformException catch (e) {
+        _supervisor.onCoreError('Tunnel service: ${e.message}');
+        return;
+      }
+    }
     final norm = networkIdHex.toLowerCase();
     _emitSnapshot(
       _current.copyWith(

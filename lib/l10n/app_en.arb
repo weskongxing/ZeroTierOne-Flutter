@@ -174,6 +174,7 @@
   "dnsModeTitle": "DNS Mode",
   "dnsModeDesc": "Choose DNS resolution mode for this virtual network",
   "dnsModeNone": "Do not use ZeroTier DNS",
+  "networkDnsUnavailable": "No DNS servers were provided. macOS will keep using its current DNS settings.",
   "dnsModeNetwork": "Use Network DNS",
   "dnsModeCustom": "Custom DNS Servers",
   "customDnsTitle": "Custom DNS Servers",

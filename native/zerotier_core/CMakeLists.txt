@@ -126,3 +126,8 @@ if(WIN32)
 else()
     target_link_libraries(zerotier-core PRIVATE pthread)
 endif()
+
+if(APPLE)
+    target_compile_options(zerotier-core PRIVATE -fblocks)
+    target_link_libraries(zerotier-core PRIVATE "-framework SystemConfiguration" "-framework CoreFoundation")
+endif()

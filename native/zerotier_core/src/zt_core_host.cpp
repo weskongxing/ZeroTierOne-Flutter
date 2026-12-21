@@ -21,6 +21,30 @@
 #include <unistd.h>
 #endif
 
+#ifdef __APPLE__
+#include <SystemConfiguration/SystemConfiguration.h>
+#include <net/if.h>
+
+// Scope only the overlay UDP transport, never the user's traffic.
+static bool bindTransport(int fd, bool ipv6, bool enable) {
+    if (fd < 0) return true;
+    unsigned index = 0;
+    if (enable) {
+        auto key = ipv6 ? CFSTR("State:/Network/Global/IPv6") : CFSTR("State:/Network/Global/IPv4");
+        auto state = static_cast<CFDictionaryRef>(SCDynamicStoreCopyValue(nullptr, key));
+        if (!state) return false;
+        auto iface = static_cast<CFStringRef>(CFDictionaryGetValue(state, CFSTR("PrimaryInterface")));
+        char name[IF_NAMESIZE];
+        if (iface && CFStringGetCString(iface, name, sizeof(name), kCFStringEncodingUTF8))
+            index = if_nametoindex(name);
+        CFRelease(state);
+        if (!index) return false;
+    }
+    return setsockopt(fd, ipv6 ? IPPROTO_IPV6 : IPPROTO_IP,
+                      ipv6 ? IPV6_BOUND_IF : IP_BOUND_IF, &index, sizeof(index)) == 0;
+}
+#endif
+
 namespace {
 #ifdef _WIN32
 // Supply the actual ephemeral UDP port to the SDK for trusted LAN peers.
@@ -352,14 +376,30 @@ bool ZtCoreHost::startNodeLocked(bool use_custom_planet, bool disable_ipv6, std:
     if (s6 >= 0) {
         wire_v6_thread_ = std::thread([this, s6]() { wireRecvLoop(s6); });
     }
+    // Serialize SDK callbacks outside the SDK lock and join before deleting the node.
+    config_thread_ = std::thread([this]() {
+        std::unique_lock<std::mutex> lock(config_mu_);
+        while (true) {
+            config_ready_.wait(lock, [this] { return !running_ || !config_jobs_.empty(); });
+            if (!running_) return;
+            auto job = std::move(config_jobs_.front());
+            config_jobs_.pop_front();
+            lock.unlock();
+            job();
+            lock.lock();
+        }
+    });
     bg_thread_ = std::thread([this]() { backgroundLoop(); });
     return true;
 }
 
 void ZtCoreHost::stopNodeLocked() {
-    running_.store(false);
-    tun_.stop();
-    bridge_.reset();
+    {
+        std::lock_guard<std::mutex> lock(config_mu_);
+        running_.store(false);
+        config_jobs_.clear();
+    }
+    config_ready_.notify_one();
     closeSocketsLocked();
 
     // Release mutex while joining worker threads so callbacks cannot deadlock.
@@ -373,6 +413,9 @@ void ZtCoreHost::stopNodeLocked() {
     connected_since_ms_ = 0;
 
     mu_.unlock();
+    if (config_thread_.joinable()) config_thread_.join();
+    tun_.stop();
+    bridge_.reset();
     if (v4.joinable()) v4.join();
     if (v6.joinable()) v6.join();
     if (bg.joinable()) bg.join();
@@ -455,7 +498,8 @@ void ZtCoreHost::disconnect() {
 
 bool ZtCoreHost::reconfigure(const ConnectOptions& options, std::string& out_error) {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!node_ || !has_active_network_) {
+    // Discard a delayed settings update after the user switched networks.
+    if (!node_ || !has_active_network_ || options.network_id != active_options_.network_id) {
         return true;
     }
     const bool need_restart = (use_custom_planet_ != options.use_custom_planet) ||
@@ -527,6 +571,8 @@ void ZtCoreHost::pushSnapshotNow() {
     std::string snapshot;
     {
         std::lock_guard<std::mutex> lock(mu_);
+        // disconnect() publishes the final state after all workers have stopped.
+        if (!running_ && connection_state_ != "DISCONNECTED" && connection_state_ != "ERROR") return;
         snapshot = buildSnapshotJsonLocked();
     }
     if (on_snapshot_ && !snapshot.empty()) {
@@ -613,6 +659,10 @@ void ZtCoreHost::applyNetworkConfig(
     uint64_t nwid,
     enum ZT_VirtualNetworkConfigOperation op,
     const ZT_VirtualNetworkConfig* cfg) {
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!has_active_network_ || active_options_.network_id != nwid) return;
+    }
     if (op == ZT_VIRTUAL_NETWORK_CONFIG_OPERATION_DOWN ||
         op == ZT_VIRTUAL_NETWORK_CONFIG_OPERATION_DESTROY ||
         cfg == nullptr) {
@@ -683,6 +733,9 @@ void ZtCoreHost::applyNetworkConfig(
     for (unsigned int i = 0; i < cfg->routeCount; ++i) {
         const auto& r = cfg->routes[i];
         TunRoute tr;
+#ifdef __APPLE__
+        if (sockaddrPort(r.target) == 0 && !opts.route_via_zerotier) continue;
+#endif
         if (r.target.ss_family == AF_INET) {
             tr.is_ipv6 = false;
             tr.prefix_len = static_cast<uint8_t>(sockaddrPort(r.target));
@@ -718,7 +771,35 @@ void ZtCoreHost::applyNetworkConfig(
     bridge_.configure(nwid, cfg->mac, tun_cfg.addresses, tun_cfg.routes);
 
     std::string tun_err;
+#ifdef __APPLE__
+    // A managed subnet can contain the physical endpoint of its own gateway.
+    // Scope the transport before installing routes, including connected prefixes.
+    // A missing primary interface (e.g. IPv6 on an IPv4-only host) must not
+    // block the other family unless we are taking over its default route.
+    bool scope4 = false, scope6 = false, default4 = false, default6 = false;
+    for (const auto& a : tun_cfg.addresses) {
+        (a.is_ipv6 ? scope6 : scope4) = true;
+    }
+    for (const auto& r : tun_cfg.routes) {
+        (r.is_ipv6 ? scope6 : scope4) = true;
+        if (!r.prefix_len) (r.is_ipv6 ? default6 : default4) = true;
+    }
+    bool transportReady;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!node_ || node_ != node || !has_active_network_) return;
+        const bool bound4 = bindTransport(sock_v4_, false, scope4);
+        const bool bound6 = bindTransport(sock_v6_, true, scope6);
+        transportReady = (bound4 || !default4) && (bound6 || !default6);
+    }
+    if (!transportReady) {
+        tun_.stop();
+        tun_err = "Cannot protect ZeroTier transport from default route recursion";
+    }
+    const bool ok = transportReady && tun_.start(
+#else
     const bool ok = tun_.start(
+#endif
         tun_cfg,
         [this](const uint8_t* data, size_t len) {
             bridge_.handleOutboundIpPacket(data, len);
@@ -1014,14 +1095,19 @@ int ZtCoreHost::cbVirtualConfig(ZT_Node*, void* uptr, void*, uint64_t nwid, void
                                 const ZT_VirtualNetworkConfig* cfg) {
     auto* self = static_cast<ZtCoreHost*>(uptr);
     if (!self) return 0;
-    // Copy config if non-null and apply on a short-lived worker to avoid re-entering ZT_Node lock.
+    // The SDK owns cfg only for the duration of this callback.
     std::shared_ptr<ZT_VirtualNetworkConfig> copy;
     if (cfg) {
         copy = std::make_shared<ZT_VirtualNetworkConfig>(*cfg);
     }
-    std::thread([self, nwid, op, copy]() {
-        self->applyNetworkConfig(nwid, op, copy.get());
-    }).detach();
+    {
+        std::lock_guard<std::mutex> lock(self->config_mu_);
+        if (!self->running_) return 0;
+        self->config_jobs_.emplace_back([self, nwid, op, copy]() {
+            self->applyNetworkConfig(nwid, op, copy.get());
+        });
+    }
+    self->config_ready_.notify_one();
     return 0;
 }
 

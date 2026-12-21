@@ -507,6 +507,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dnsModeNone => 'Do not use ZeroTier DNS';
 
   @override
+  String get networkDnsUnavailable =>
+      'No DNS servers were provided. macOS will keep using its current DNS settings.';
+
+  @override
   String get dnsModeNetwork => 'Use Network DNS';
 
   @override

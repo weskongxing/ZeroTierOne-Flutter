@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -227,34 +225,32 @@ class _JoinNetworkPageState extends ConsumerState<JoinNetworkPage> {
                 value: _connectImmediately,
                 onChanged: (v) => setState(() => _connectImmediately = v),
               ),
-              if (!Platform.isMacOS)
-                AppSwitchRow(
-                  title: l10n.defaultRouteTitle,
-                  description: l10n.defaultRouteDesc,
-                  value: _routeViaZeroTier,
-                  onChanged: (v) => setState(() => _routeViaZeroTier = v),
-                ),
+              AppSwitchRow(
+                title: l10n.defaultRouteTitle,
+                description: l10n.defaultRouteDesc,
+                value: _routeViaZeroTier,
+                onChanged: (v) => setState(() => _routeViaZeroTier = v),
+              ),
             ],
           ),
           const SizedBox(height: 16),
-          if (!Platform.isMacOS)
-            AppGroupedSection(
-              title: l10n.sectionDns,
-              children: [
-                AppOptionRow<DnsMode>(
-                  title: l10n.dnsModeTitle,
-                  description: l10n.dnsModeDesc,
-                  value: _dnsMode,
-                  options: DnsMode.values,
-                  labelBuilder: (mode) => switch (mode) {
-                    DnsMode.noDns => l10n.dnsModeNone,
-                    DnsMode.networkDns => l10n.dnsModeNetwork,
-                    DnsMode.customDns => l10n.dnsModeCustom,
-                  },
-                  onChanged: (mode) => setState(() => _dnsMode = mode),
-                ),
-              ],
-            ),
+          AppGroupedSection(
+            title: l10n.sectionDns,
+            children: [
+              AppOptionRow<DnsMode>(
+                title: l10n.dnsModeTitle,
+                description: l10n.dnsModeDesc,
+                value: _dnsMode,
+                options: DnsMode.values,
+                labelBuilder: (mode) => switch (mode) {
+                  DnsMode.noDns => l10n.dnsModeNone,
+                  DnsMode.networkDns => l10n.dnsModeNetwork,
+                  DnsMode.customDns => l10n.dnsModeCustom,
+                },
+                onChanged: (mode) => setState(() => _dnsMode = mode),
+              ),
+            ],
+          ),
           if (_dnsMode == DnsMode.customDns) ...[
             const SizedBox(height: 12),
             AppCard(

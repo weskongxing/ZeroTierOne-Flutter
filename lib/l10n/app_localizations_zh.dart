@@ -490,6 +490,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dnsModeNone => '不使用 ZeroTier DNS';
 
   @override
+  String get networkDnsUnavailable => '此网络未下发 DNS 服务器，macOS 将继续使用现有 DNS。';
+
+  @override
   String get dnsModeNetwork => '使用网络下发 DNS';
 
   @override
@@ -1535,6 +1538,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get dnsModeNone => '不使用 ZeroTier DNS';
+
+  @override
+  String get networkDnsUnavailable => '此網路未下發 DNS 伺服器，macOS 將繼續使用現有 DNS。';
 
   @override
   String get dnsModeNetwork => '使用網路下發 DNS';

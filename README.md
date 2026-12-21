@@ -15,7 +15,7 @@
 
 ## macOS 初步适配
 
-面向独立分发的 macOS 12+ 桌面客户端，尚未在 Mac 上构建或验证。请参阅 [macOS 构建与交接说明](docs/MACOS.md)。
+面向独立分发的 macOS 13+ 桌面客户端。已在 Intel Mac 上构建并运行 Release 版本，验证了 IPv4 隧道通信。请参阅 [macOS 构建与交接说明](docs/MACOS.md)。
 
 ## 快速开始
 

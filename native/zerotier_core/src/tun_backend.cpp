@@ -39,6 +39,7 @@ static bool sameInterface(const TunConfig& a, const TunConfig& b) {
 
 #ifdef _WIN32
 struct TunBackend::Impl {
+    xpc_connection_t lease = nullptr;
     std::recursive_mutex lifecycle;
     std::mutex receive;
     TunConfig applied;
@@ -343,93 +344,108 @@ void TunBackend::stop() {
 #include <linux/if.h>
 #include <linux/if_tun.h>
 #else
-#include <spawn.h>
-#include <sys/wait.h>
 #include <poll.h>
-#include <crt_externs.h>
-#if __has_include(<net/if_utun.h>)
-#include <net/if_utun.h>
-#else
-#define UTUN_CONTROL_NAME "com.apple.net.utun_control"
-#define UTUN_OPT_IFNAME 2
-#endif
-#include <sys/kern_control.h>
-#include <sys/sys_domain.h>
+#include "mac_tunnel.hpp"
+#include <dispatch/dispatch.h>
 
-// Only fixed utilities, a kernel-provided utun index, and numeric IP data are
-// elevated. Never pass a network name, path, DNS string or user command here.
-static bool configureMacInterface(const std::string& name, const TunConfig& cfg,
-                                  std::string& error) {
-    std::ostringstream commands;
-    commands << "set -e; /sbin/ifconfig " << name << " mtu "
-             << std::clamp<uint32_t>(cfg.mtu, 1280, 10000) << " up";
-    bool ipv4 = false;
-    bool ipv6 = false;
-    for (const auto& addr : cfg.addresses) {
-        if (addr.is_ipv6 && cfg.disable_ipv6) continue;
-        char ip[INET6_ADDRSTRLEN] = {};
-        if (!inet_ntop(addr.is_ipv6 ? AF_INET6 : AF_INET, addr.bytes, ip, sizeof(ip)) ||
-            addr.prefix_len == 0 || addr.prefix_len > (addr.is_ipv6 ? 128 : 32)) {
-            error = "Invalid macOS tunnel address";
-            return false;
+// A disabled launchd job can leave synchronous XPC sends pending indefinitely.
+// The reply block owns its state even when cancellation races a late reply.
+static xpc_object_t tunnelReply(xpc_connection_t service, xpc_object_t request) {
+    struct Pending {
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        xpc_object_t reply = nullptr;
+        ~Pending() {
+            if (reply) xpc_release(reply);
+            dispatch_release(ready);
         }
-        commands << "; /sbin/ifconfig " << name;
-        if (addr.is_ipv6) {
-            commands << " inet6 " << ip << " prefixlen " << unsigned(addr.prefix_len) << " alias";
-            ipv6 = true;
-        } else {
-            in_addr mask{};
-            mask.s_addr = htonl(0xffffffffu << (32 - addr.prefix_len));
-            char netmask[INET_ADDRSTRLEN] = {};
-            inet_ntop(AF_INET, &mask, netmask, sizeof(netmask));
-            commands << " inet " << ip << " " << ip << " netmask " << netmask;
-            if (ipv4) commands << " alias";
-            ipv4 = true;
-        }
+    };
+    auto pending = std::make_shared<Pending>();
+    xpc_connection_send_message_with_reply(service, request,
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(xpc_object_t response) {
+            pending->reply = xpc_retain(response);
+            dispatch_semaphore_signal(pending->ready);
+        });
+    if (dispatch_semaphore_wait(pending->ready, dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC))) {
+        xpc_connection_cancel(service);
+        return xpc_dictionary_create(nullptr, nullptr, 0);
     }
-    if (!ipv4 && !ipv6) {
-        error = "No usable macOS tunnel address";
-        return false;
-    }
+    return xpc_retain(pending->reply);
+}
 
-    // utun is point-to-point. The packet bridge resolves next-hop MACs.
-    // Never replace an existing system route or redirect the default route.
-    for (const auto& route : cfg.routes) {
-        if ((route.is_ipv6 ? !ipv6 : !ipv4) || route.prefix_len == 0 ||
-            route.prefix_len > (route.is_ipv6 ? 128 : 32)) continue;
-        char ip[INET6_ADDRSTRLEN] = {};
-        if (!inet_ntop(route.is_ipv6 ? AF_INET6 : AF_INET, route.target, ip, sizeof(ip))) continue;
-        commands << "; /sbin/route -n add " << (route.is_ipv6 ? "-inet6" : "-inet")
-                 << " -net " << ip << "/" << unsigned(route.prefix_len)
-                 << " -interface " << name
-                 << " || /sbin/route -n get " << (route.is_ipv6 ? "-inet6 " : "-inet ")
-                 << ip << " | /usr/bin/grep -Eq 'interface: " << name << "$'";
+static void releaseMacTunnel(xpc_connection_t& service) {
+    if (!service) return;
+    auto request = xpc_dictionary_create(nullptr, nullptr, 0);
+    xpc_dictionary_set_bool(request, "release", true);
+    auto reply = tunnelReply(service, request);
+    xpc_release(reply);
+    xpc_release(request);
+    xpc_connection_cancel(service);
+    xpc_release(service);
+    service = nullptr;
+}
+
+static int requestMacTunnel(const TunConfig& config, std::string& error, xpc_connection_t& lease) {
+    auto request = xpc_dictionary_create(nullptr, nullptr, 0);
+    xpc_dictionary_set_uint64(request, "version", 2);
+    xpc_dictionary_set_uint64(request, "mtu", std::clamp<uint32_t>(config.mtu, 1280, 10000));
+    std::vector<TunnelPrefix> addresses, routes;
+    auto append = [&](auto& list, bool v6, const uint8_t* bytes, uint8_t bits) {
+        if (v6 && config.disable_ipv6) return;
+        TunnelPrefix prefix{};
+        prefix.family = v6 ? 6 : 4;
+        prefix.bits = bits;
+        memcpy(prefix.ip, bytes, v6 ? 16 : 4);
+        list.push_back(prefix);
+    };
+    for (const auto& a : config.addresses) append(addresses, a.is_ipv6, a.bytes, a.prefix_len);
+    for (const auto& r : config.routes) {
+        if (r.prefix_len || config.route_via_zerotier)
+            append(routes, r.is_ipv6, r.target, r.prefix_len);
     }
-    const std::string command = commands.str();
-    const char* args[] = {"/usr/bin/osascript", "-e", "on run argv",
-                          "-e", "do shell script (item 1 of argv) with administrator privileges",
-                          "-e", "end run", command.c_str(), nullptr};
-    pid_t child = 0;
-    if (posix_spawn(&child, args[0], nullptr, nullptr, const_cast<char**>(args),
-                    *_NSGetEnviron()) != 0) {
-        error = "Could not open the macOS authorization dialog";
-        return false;
+    xpc_dictionary_set_bool(request, "allowDefault", config.route_via_zerotier);
+    std::vector<TunnelPrefix> dns;
+    for (const auto& ip : config.dns_servers) {
+        uint8_t bytes[16]{};
+        if (inet_pton(AF_INET, ip.c_str(), bytes) == 1) append(dns, false, bytes, 32);
+        else if (inet_pton(AF_INET6, ip.c_str(), bytes) == 1) append(dns, true, bytes, 128);
     }
-    int status = 0;
-    pid_t done;
-    do {
-        done = waitpid(child, &status, 0);
-    } while (done < 0 && errno == EINTR);
-    if (done != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        error = "macOS authorization cancelled or tunnel setup failed. Disconnect and reconnect to retry.";
-        return false;
+    if (!dns.empty()) xpc_dictionary_set_data(request, "dns", dns.data(), dns.size()*sizeof(TunnelPrefix));
+    if (!config.dns_domain.empty()) xpc_dictionary_set_string(request, "domain", config.dns_domain.c_str());
+    if (!addresses.empty()) xpc_dictionary_set_data(request, "addresses", addresses.data(),
+                                                     addresses.size() * sizeof(TunnelPrefix));
+    if (!routes.empty()) xpc_dictionary_set_data(request, "routes", routes.data(),
+                                                 routes.size() * sizeof(TunnelPrefix));
+    auto service = xpc_connection_create_mach_service(kTunnelService, nullptr,
+                                                       XPC_CONNECTION_MACH_SERVICE_PRIVILEGED);
+    error = "Tunnel service unavailable. Check Login Items & Extensions in System Settings.";
+    if (!service) {
+        xpc_release(request);
+        return -1;
     }
-    return true;
+    xpc_connection_set_event_handler(service, ^(xpc_object_t) {});
+    xpc_connection_resume(service);
+    auto reply = tunnelReply(service, request);
+    int fd = -1;
+    if (xpc_get_type(reply) == XPC_TYPE_DICTIONARY) {
+        fd = xpc_dictionary_dup_fd(reply, "tunnel");
+        if (const char* message = xpc_dictionary_get_string(reply, "error")) error = message;
+    }
+    xpc_release(reply);
+    xpc_release(request);
+    if (fd >= 0) {
+        lease = service;
+        error.clear();
+    } else {
+        xpc_connection_cancel(service);
+        xpc_release(service);
+    }
+    return fd;
 }
 #endif
 
 struct TunBackend::Impl {
 #ifdef __APPLE__
+    xpc_connection_t lease = nullptr;
     std::recursive_mutex lifecycle;
     std::mutex receive;
     TunConfig applied;
@@ -483,51 +499,29 @@ bool TunBackend::start(const TunConfig& config, PacketCallback on_outbound_packe
         out_error = "Waiting for an assigned ZeroTier address";
         return false;
     }
-    int fd = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
+    int fd = requestMacTunnel(config, out_error, impl_->lease);
     if (fd < 0) {
-        out_error = "Failed to create utun control socket (requires root)";
-        return false;
-    }
-    struct ctl_info info{};
-    std::strncpy(info.ctl_name, UTUN_CONTROL_NAME, sizeof(info.ctl_name) - 1);
-    if (ioctl(fd, CTLIOCGINFO, &info) < 0) {
-        close(fd);
-        out_error = "CTLIOCGINFO failed for utun";
-        return false;
-    }
-    struct sockaddr_ctl sc{};
-    sc.sc_id = info.ctl_id;
-    sc.sc_len = sizeof(sc);
-    sc.sc_family = AF_SYSTEM;
-    sc.ss_sysaddr = AF_SYS_CONTROL;
-    sc.sc_unit = 0;
-    if (connect(fd, reinterpret_cast<struct sockaddr*>(&sc), sizeof(sc)) < 0) {
-        close(fd);
-        out_error = "Failed to connect utun control socket (requires root)";
-        return false;
-    }
-    char name[64] = {};
-    socklen_t namelen = sizeof(name);
-    if (getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, name, &namelen) != 0 ||
-        !std::memchr(name, 0, sizeof(name)) || std::strncmp(name, "utun", 4) ||
-        !name[4] || std::strspn(name + 4, "0123456789") != std::strlen(name + 4)) {
-        close(fd);
-        out_error = "Cannot determine macOS utun interface";
-        return false;
-    }
-    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
-        close(fd);
-        out_error = "Cannot set macOS tunnel socket flags";
-        return false;
-    }
-    if (!configureMacInterface(name, config, out_error)) {
-        close(fd);
         impl_->applied = config;
         impl_->declined = true;
         return false;
     }
+    int capacity = 0;
+    socklen_t capacitySize = sizeof(capacity);
+    if (getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &capacity, &capacitySize) || capacity <= 0) {
+        close(fd);
+        releaseMacTunnel(impl_->lease);
+        impl_->applied = config;
+        impl_->declined = true;
+        out_error = "macOS utun receive buffer unavailable after handoff";
+        return false;
+    }
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+        close(fd);
+        releaseMacTunnel(impl_->lease);
+        out_error = "Cannot set macOS tunnel socket flags";
+        return false;
+    }
     impl_->applied = config;
-    impl_->if_name = name;
     impl_->fd = fd;
 #endif
     running_.store(true);
@@ -579,6 +573,7 @@ void TunBackend::stop() {
     running_.store(false);
     if (impl_->read_thread.joinable()) impl_->read_thread.join();
     std::lock_guard<std::mutex> receiveLock(impl_->receive);
+    releaseMacTunnel(impl_->lease);
 #else
     running_.store(false);
 #endif

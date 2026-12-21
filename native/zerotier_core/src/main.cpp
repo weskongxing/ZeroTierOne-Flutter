@@ -337,12 +337,20 @@ int main(int argc, char** argv) {
 
             const std::string cmd = extractJsonString(line, "cmd");
             std::string err;
-            if (cmd == "connect") {
-                host.connect(parseConnectOptions(line), err);
+            if (cmd == "connect" || cmd == "reconfigure") {
+                const auto options = parseConnectOptions(line);
+                const auto& id = options.network_id_hex;
+                // stoull also accepts partial hex strings. Require the entire ID.
+                if (id.size() != 16 || options.network_id == 0 ||
+                    id.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+                    host.pushSnapshotNow();
+                } else if (cmd == "connect") {
+                    host.connect(options, err);
+                } else {
+                    host.reconfigure(options, err);
+                }
             } else if (cmd == "disconnect") {
                 host.disconnect();
-            } else if (cmd == "reconfigure") {
-                host.reconfigure(parseConnectOptions(line), err);
             } else if (cmd == "orbit") {
                 const uint64_t world_id = parseHex64(extractJsonString(line, "worldIdHex"));
                 const uint64_t seed = parseHex64(extractJsonString(line, "seedHex"));

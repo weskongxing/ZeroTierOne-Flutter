@@ -1,5 +1,4 @@
-import 'dart:io' show Platform;
-
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -398,80 +397,84 @@ class _NetworkDetailContentState extends ConsumerState<NetworkDetailContent> {
             ],
           ),
         ],
-        if (!Platform.isMacOS) ...[
-          const SizedBox(height: 16),
-          AppGroupedSection(
-            title: l10n.sectionNetworkConfig,
-            children: [
-              AppSwitchRow(
-                title: l10n.defaultRouteTitle,
-                description: l10n.defaultRouteDetailDesc,
-                value: _routeViaZeroTier,
-                onChanged: (v) => setState(() => _routeViaZeroTier = v),
-              ),
-              AppOptionRow<DnsMode>(
-                title: l10n.dnsResolveMode,
-                value: _dnsMode,
-                options: DnsMode.values,
-                labelBuilder: (mode) => switch (mode) {
-                  DnsMode.noDns => l10n.dnsModeNone,
-                  DnsMode.networkDns => l10n.dnsModeNetwork,
-                  DnsMode.customDns => l10n.dnsModeCustom,
-                },
-                onChanged: (mode) => setState(() => _dnsMode = mode),
-              ),
-            ],
-          ),
-          if (_dnsMode == DnsMode.customDns) ...[
-            const SizedBox(height: 12),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.customDnsTitle,
-                    style: AppTextStyle.subheadline
-                        .of(context, emphasized: true)
-                        .copyWith(color: colorScheme.primary),
-                  ),
-                  const SizedBox(height: 10),
-                  AppInputField(
-                    controller: _v4PrimaryController,
-                    label: l10n.dnsV4Primary,
-                    hintText: '1.1.1.1',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 10),
-                  AppInputField(
-                    controller: _v4SecondaryController,
-                    label: l10n.dnsV4SecondaryOpt,
-                    hintText: '8.8.8.8',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 10),
-                  AppInputField(
-                    controller: _v6PrimaryController,
-                    label: l10n.dnsV6PrimaryOpt,
-                    hintText: '2606:4700:4700::1111',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 10),
-                  AppInputField(
-                    controller: _v6SecondaryController,
-                    label: l10n.dnsV6SecondaryOpt,
-                    hintText: '2001:4860:4860::8888',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ],
-              ),
+        const SizedBox(height: 16),
+        AppGroupedSection(
+          title: l10n.sectionNetworkConfig,
+          children: [
+            AppSwitchRow(
+              title: l10n.defaultRouteTitle,
+              description: l10n.defaultRouteDetailDesc,
+              value: _routeViaZeroTier,
+              onChanged: (v) => setState(() => _routeViaZeroTier = v),
+            ),
+            AppOptionRow<DnsMode>(
+              title: l10n.dnsResolveMode,
+              description: defaultTargetPlatform == TargetPlatform.macOS &&
+                      _dnsMode == DnsMode.networkDns &&
+                      liveDetail != null &&
+                      liveDetail.dnsServers.isEmpty
+                  ? l10n.networkDnsUnavailable
+                  : null,
+              value: _dnsMode,
+              options: DnsMode.values,
+              labelBuilder: (mode) => switch (mode) {
+                DnsMode.noDns => l10n.dnsModeNone,
+                DnsMode.networkDns => l10n.dnsModeNetwork,
+                DnsMode.customDns => l10n.dnsModeCustom,
+              },
+              onChanged: (mode) => setState(() => _dnsMode = mode),
             ),
           ],
+        ),
+        if (_dnsMode == DnsMode.customDns) ...[
           const SizedBox(height: 12),
-          AppPrimaryButton(
-            label: l10n.saveNetworkConfig,
-            onPressed: _saveConfig,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.customDnsTitle,
+                  style: AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(color: colorScheme.primary),
+                ),
+                const SizedBox(height: 10),
+                AppInputField(
+                  controller: _v4PrimaryController,
+                  label: l10n.dnsV4Primary,
+                  hintText: '1.1.1.1',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                AppInputField(
+                  controller: _v4SecondaryController,
+                  label: l10n.dnsV4SecondaryOpt,
+                  hintText: '8.8.8.8',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                AppInputField(
+                  controller: _v6PrimaryController,
+                  label: l10n.dnsV6PrimaryOpt,
+                  hintText: '2606:4700:4700::1111',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+                AppInputField(
+                  controller: _v6SecondaryController,
+                  label: l10n.dnsV6SecondaryOpt,
+                  hintText: '2001:4860:4860::8888',
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+            ),
           ),
         ],
+        const SizedBox(height: 12),
+        AppPrimaryButton(
+          label: l10n.saveNetworkConfig,
+          onPressed: _saveConfig,
+        ),
         const SizedBox(height: 16),
         if (widget.isDesktopPlatform)
           AppGroupedSection(

@@ -152,6 +152,7 @@
   "dnsModeTitle": "DNS 模式",
   "dnsModeDesc": "选择该虚拟网络的域名解析方式",
   "dnsModeNone": "不使用 ZeroTier DNS",
+  "networkDnsUnavailable": "此网络未下发 DNS 服务器，macOS 将继续使用现有 DNS。",
   "dnsModeNetwork": "使用网络下发 DNS",
   "dnsModeCustom": "自定义 DNS 服务器",
   "customDnsTitle": "自定义 DNS 服务器",

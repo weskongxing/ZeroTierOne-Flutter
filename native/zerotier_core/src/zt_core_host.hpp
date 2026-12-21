@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -87,6 +89,10 @@ private:
 
     mutable std::mutex mu_;
     ZT_Node* node_ = nullptr;
+    std::mutex config_mu_;
+    std::condition_variable config_ready_;
+    std::deque<std::function<void()>> config_jobs_;
+    std::thread config_thread_;
     std::atomic<bool> running_{false};
     std::atomic<bool> node_online_{false};
     std::atomic<int64_t> next_bg_deadline_{0};
